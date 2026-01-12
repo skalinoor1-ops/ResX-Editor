@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AURA STUDIO | AI Video Editor</title>
+    
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+        // --- 🔴 REPLACE THIS WITH YOUR OWN FIREBASE CONFIG FROM CONSOLE 🔴 ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyA8i7NKrkD6ek1naF-Afn-_RUwFRTwgck0",
+            authDomain: "resx-editor.firebaseapp.com",
+            projectId: "resx-editor",
+            storageBucket: "resx-editor.firebasestorage.app",
+            messagingSenderId: "1017154015512",
+            appId: "1:1017154015512:web:e002204cdce9e4c7b74e6d"
+        };
+        // ------------------------------------------------------------------
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const provider = new GoogleAuthProvider();
+
+        // Global Auth Functions
+        window.googleLogin = async () => {
+            try {
+                await signInWithPopup(auth, provider);
+            } catch (error) {
+                alert("Login Failed: " + error.message);
+            }
+        };
+
+        window.googleLogout = () => {
+            signOut(auth).then(() => location.reload());
+        };
+
+        // Auth State Listener
+        onAuthStateChanged(auth, (user) => {
+            const loginScreen = document.getElementById('login-screen');
+            const appScreen = document.getElementById('app-screen');
+            const userAvatar = document.getElementById('userAvatar');
+            const userName = document.getElementById('userName');
+
+            if (user) {
+                // User is Logged In
+                loginScreen.style.display = 'none';
+                appScreen.style.display = 'flex';
+                
+                // Set UI
+                userAvatar.src = user.photoURL || "https://ui-avatars.com/api/?name=User";
+                userName.innerText = user.displayName;
+                
+                // Go to Dashboard
+                window.router('dashboard');
+            } else {
+                // User is Logged Out
+                loginScreen.style.display = 'flex';
+                appScreen.style.display = 'none';
+            }
+        });
+    </script>
+
+    <style>
+        :root {
+            --bg-body: #09090b;
+            --bg-card: #18181b;
+            --primary: #fafafa;
+            --accent: #6366f1; /* Indigo */
+            --accent-glow: rgba(99, 102, 241, 0.5);
+            --text-main: #f4f4f5;
+            --text-dim: #a1a1aa;
+            --border: #27272a;
+            --font: 'Plus Jakarta Sans', sans-serif;
+        }
+
+        * { box-sizing: border-box; outline: none; -webkit-tap-highlight-color: transparent; }
+        
+        body {
+            margin: 0; font-family: var(--font); background: var(--bg-body); color: var(--text-main);
+            height: 100vh; overflow: hidden; display: flex; flex-direction: column;
+        }
+
+        /* --- SCREENS --- */
+        .screen { width: 100%; height: 100%; display: none; }
+        .screen.active { display: flex; }
+
+        /* --- LOGIN SCREEN --- */
+        #login-screen {
+            flex-direction: column; align-items: center; justify-content: center;
+            background: radial-gradient(circle at center, #1e1e24 0%, #000 100%);
+            z-index: 1000;
+        }
+        .login-card {
+            background: var(--bg-card); padding: 40px; border-radius: 24px;
+            border: 1px solid var(--border); text-align: center;
+            box-shadow: 0 20px 50px -10px rgba(0,0,0,0.5);
+            max-width: 400px; width: 90%;
+        }
+        .g-btn {
+            background: white; color: black; border: none; padding: 12px 24px;
+            border-radius: 12px; font-weight: 700; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; gap: 10px;
+            width: 100%; margin-top: 20px; transition: 0.2s;
+        }
+        .g-btn:hover { transform: scale(1.02); }
+
+        /* --- APP LAYOUT --- */
+        #app-screen { flex-direction: column; }
+
+        nav {
+            height: 60px; background: var(--bg-card); border-bottom: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
+        }
+        .logo { font-weight: 800; font-size: 1.2rem; letter-spacing: -0.5px; display: flex; align-items: center; gap: 8px; }
+        .user-pill {
+            background: #27272a; padding: 4px 12px 4px 4px; border-radius: 30px;
+            display: flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+        }
+        .user-pill img { width: 28px; height: 28px; border-radius: 50%; }
+
+        /* --- DASHBOARD (TEMPLATES) --- */
+        #dashboard-view {
+            padding: 40px; overflow-y: auto; flex-direction: column;
+        }
+        .template-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; width: 100%; max-width: 1200px; margin: 0 auto;
+        }
+        .template-card {
+            background: var(--bg-card); border-radius: 16px; overflow: hidden;
+            border: 1px solid var(--border); cursor: pointer; transition: 0.3s;
+        }
+        .template-card:hover { border-color: var(--accent); transform: translateY(-5px); }
+        .t-thumb { height: 160px; background: #333; position: relative; }
+        .t-thumb img { width: 100%; height: 100%; object-fit: cover; }
+        .t-play {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 40px; height: 40px; background: rgba(0,0,0,0.6); border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px);
+        }
+        .t-info { padding: 15px; }
+        .t-title { font-weight: 700; font-size: 0.95rem; }
+        .t-sub { color: var(--text-dim); font-size: 0.8rem; margin-top: 4px; }
+
+        /* --- EDITOR VIEW --- */
+        #editor-view { height: calc(100vh - 60px); display: flex; }
+        .sidebar { width: 300px; background: var(--bg-card); border-right: 1px solid var(--border); padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+        .stage { flex: 1; background: #000; display: flex; flex-direction: column; position: relative; }
+        
+        .control-group { background: #27272a; padding: 15px; border-radius: 12px; }
+        .c-label { font-size: 0.75rem; color: var(--text-dim); text-transform: uppercase; font-weight: 700; margin-bottom: 10px; display: block; }
+        
+        .tool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .tool-btn {
+            background: #18181b; border: 1px solid var(--border); color: var(--text-dim);
+            padding: 15px; border-radius: 8px; cursor: pointer; transition: 0.2s;
+            display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 0.75rem; font-weight: 600;
+        }
+        .tool-btn:hover { background: #3f3f46; color: white; }
+        .tool-btn.active { background: var(--accent); color: white; border-color: var(--accent); box-shadow: 0 0 15px var(--accent-glow); }
+
+        .btn-upload {
+            width: 100%; background: #3f3f46; border: none; color: white; padding: 12px;
+            border-radius: 8px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
+        }
+
+        canvas { width: 100%; height: 100%; object-fit: contain; }
+        
+        .transport {
+            position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
+            background: rgba(24, 24, 27, 0.9); padding: 10px 20px; border-radius: 40px;
+            display: flex; gap: 20px; align-items: center; border: 1px solid var(--border);
+        }
+        .play-fab {
+            width: 50px; height: 50px; border-radius: 50%; background: var(--accent); border: none; color: white;
+            display: flex; align-items: center; justify-content: center; cursor: pointer; transition: 0.2s;
+        }
+        .play-fab:hover { transform: scale(1.1); }
+
+        /* Hidden Buffers */
+        .buffer-video { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+
+    </style>
+</head>
+<body>
+
+    <div id="login-screen" class="screen active">
+        <div class="login-card">
+            <div class="logo" style="justify-content: center; font-size: 2rem; margin-bottom: 10px;">
+                <i data-lucide="aperture" color="#6366f1" size="40"></i>
+            </div>
+            <h1>Welcome to Aura</h1>
+            <p style="color: var(--text-dim); margin-bottom: 30px;">The AI-Powered Video Editor. Login to access cloud templates and rendering engine.</p>
+            
+            <button class="g-btn" onclick="window.googleLogin()">
+                <img src="https://www.svgrepo.com/show/475656/google-color.svg" width="20">
+                Sign in with Google
+            </button>
+        </div>
+    </div>
+
+    <div id="app-screen" class="screen">
+        <nav>
+            <div class="logo" onclick="window.router('dashboard')">
+                <i data-lucide="aperture" color="#6366f1"></i> AURA STUDIO <span style="font-size:0.7rem; background:var(--accent); color:white; padding:2px 6px; border-radius:4px; margin-left:5px;">V5 PRO</span>
+            </div>
+            <div class="user-pill" onclick="window.googleLogout()">
+                <img id="userAvatar" src="">
+                <span id="userName">User</span>
+                <i data-lucide="log-out" size="14" style="margin-left:5px;"></i>
+            </div>
+        </nav>
+
+        <div id="dashboard-view" class="screen" style="display: none;">
+            <div style="max-width: 1200px; margin: 0 auto; width: 100%; margin-bottom: 20px;">
+                <h1 style="font-size: 2rem;">Start Creating</h1>
+                <p style="color: var(--text-dim);">Select a template to launch the AI Editor.</p>
+            </div>
+            
+            <div class="template-grid">
+                <div class="template-card" onclick="window.router('editor')">
+                    <div class="t-thumb">
+                        <img src="https://peach.blender.org/wp-content/uploads/title_anouncement.jpg?x11217">
+                        <div class="t-play"><i data-lucide="play" fill="white"></i></div>
+                    </div>
+                    <div class="t-info">
+                        <div class="t-title">Sintel Action</div>
+                        <div class="t-sub">Auto-sync optimized</div>
+                    </div>
+                </div>
+                <div class="template-card" onclick="window.router('editor')">
+                    <div class="t-thumb">
+                        <img src="https://peach.blender.org/wp-content/uploads/bbb-splash.png">
+                        <div class="t-play"><i data-lucide="play" fill="white"></i></div>
+                    </div>
+                    <div class="t-info">
+                        <div class="t-title">Big Buck Bunny</div>
+                        <div class="t-sub">Cartoon style edit</div>
+                    </div>
+                </div>
+                <div class="template-card" onclick="window.router('editor')">
+                    <div class="t-thumb">
+                        <img src="https://mango.blender.org/wp-content/uploads/2013/05/01_thom_celia_bridge.jpg">
+                        <div class="t-play"><i data-lucide="play" fill="white"></i></div>
+                    </div>
+                    <div class="t-info">
+                        <div class="t-title">Tears of Steel</div>
+                        <div class="t-sub">Cyberpunk/Sci-Fi</div>
+                    </div>
+                </div>
+                 <div class="template-card" style="border-style: dashed; display:flex; align-items:center; justify-content:center; flex-direction:column;" onclick="window.router('editor')">
+                    <i data-lucide="plus" size="40" color="#666"></i>
+                    <div style="margin-top:10px; font-weight:600;">Blank Project</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="editor-view" class="screen" style="display: none;">
+            <div class="sidebar">
+                <div class="control-group">
+                    <span class="c-label">1. Assets</span>
+                    <button class="btn-upload" onclick="document.getElementById('vid-in').click()">
+                        <i data-lucide="video"></i> Upload Video
+                    </button>
+                    <input type="file" id="vid-in" hidden accept="video/*">
+                    
+                    <button class="btn-upload" style="margin-top:10px;" onclick="document.getElementById('aud-in').click()">
+                        <i data-lucide="music"></i> Upload Song
+                    </button>
+                    <input type="file" id="aud-in" hidden accept="audio/*">
+                </div>
+
+                <div class="control-group">
+                    <span class="c-label">2. AI Tools</span>
+                    <div class="tool-grid">
+                        <div class="tool-btn active" id="tool-cut" onclick="toggleTool('cut')">
+                            <i data-lucide="scissors"></i> Auto Cut
+                        </div>
+                        <div class="tool-btn" id="tool-zoom" onclick="toggleTool('zoom')">
+                            <i data-lucide="zoom-in"></i> Beat Zoom
+                        </div>
+                        <div class="tool-btn" id="tool-color" onclick="toggleTool('color')">
+                            <i data-lucide="palette"></i> Color Flash
+                        </div>
+                        <div class="tool-btn" id="tool-glitch" onclick="toggleTool('glitch')">
+                            <i data-lucide="zap"></i> Glitch
+                        </div>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <span class="c-label">3. Sensitivity</span>
+                    <input type="range" id="sensitivity" min="0" max="100" value="80" style="width:100%">
+                </div>
+
+                <button class="btn-upload" style="background: var(--accent); margin-top: auto;" onclick="downloadVideo()">
+                    <i data-lucide="download"></i> Export Final
+                </button>
+            </div>
+
+            <div class="stage">
+                <canvas id="canvas"></canvas>
+                <div class="transport">
+                    <button class="play-fab" id="playBtn" onclick="togglePlayback()">
+                        <i data-lucide="play" fill="white"></i>
+                    </button>
+                    <div style="font-size:0.9rem; font-weight:600; width:60px;" id="timer">00:00</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <video id="v1" class="buffer-video" playsinline muted crossorigin="anonymous"></video>
+    <video id="v2" class="buffer-video" playsinline muted crossorigin="anonymous"></video>
+
+    <script>
+        // --- ROUTER ---
+        window.router = (route) => {
+            document.querySelectorAll('.screen').forEach(el => el.style.display = 'none');
+            document.getElementById('app-screen').style.display = 'flex'; // Pre-show app shell
+            
+            if(route === 'dashboard') {
+                document.getElementById('dashboard-view').style.display = 'flex';
+                document.getElementById('editor-view').style.display = 'none';
+            } else if (route === 'editor') {
+                document.getElementById('dashboard-view').style.display = 'none';
+                document.getElementById('editor-view').style.display = 'flex';
+                // Init Engine on first load
+                if(!audioCtx) initEngine();
+            }
+            lucide.createIcons();
+        };
+
+        // --- EDITOR ENGINE (V5 PRO) ---
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const v1 = document.getElementById('v1');
+        const v2 = document.getElementById('v2');
+        let activeVideo = v1; // The video currently showing
+        let bufferVideo = v2; // The video seeking in background
+        
+        let audioCtx, analyser, source;
+        const audioEl = new Audio();
+        audioEl.crossOrigin = "anonymous";
+        
+        let isPlaying = false;
+        let lastBeat = 0;
+        let tools = { cut: true, zoom: false, color: false, glitch: false };
+        let fxState = { zoom: 1, color: 0, mirror: 1 };
+
+        // --- FILE HANDLING ---
+        document.getElementById('vid-in').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if(file) {
+                const url = URL.createObjectURL(file);
+                v1.src = url; v2.src = url;
+                v1.load(); v2.load();
+                alert("Video Loaded into Memory Buffers!");
+            }
+        });
+
+        document.getElementById('aud-in').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if(file) {
+                audioEl.src = URL.createObjectURL(file);
+                alert("Audio Loaded!");
+            }
+        });
+
+        // --- TOOLS TOGGLE ---
+        window.toggleTool = (tool) => {
+            tools[tool] = !tools[tool];
+            document.getElementById('tool-'+tool).classList.toggle('active');
+        };
+
+        window.togglePlayback = async () => {
+            if(!audioEl.src || !v1.src) return alert("Please upload Video and Audio first!");
+            
+            if(!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                analyser = audioCtx.createAnalyser();
+                analyser.fftSize = 256;
+                source = audioCtx.createMediaElementSource(audioEl);
+                source.connect(analyser);
+                source.connect(audioCtx.destination);
+            }
+
+            if(audioCtx.state === 'suspended') await audioCtx.resume();
+
+            if(isPlaying) {
+                isPlaying = false;
+                audioEl.pause();
+                activeVideo.pause();
+                document.getElementById('playBtn').innerHTML = '<i data-lucide="play" fill="white"></i>';
+            } else {
+                isPlaying = true;
+                audioEl.play();
+                activeVideo.play();
+                document.getElementById('playBtn').innerHTML = '<i data-lucide="pause" fill="white"></i>';
+                render();
+            }
+            lucide.createIcons();
+        };
+
+
+        // --- THE RENDER LOOP (Heart of the App) ---
+        function render() {
+            if(!isPlaying) return;
+            requestAnimationFrame(render);
+
+            // 1. Audio Analysis
+            const data = new Uint8Array(analyser.frequencyBinCount);
+            analyser.getByteFrequencyData(data);
+            let bass = 0; for(let i=0; i<5; i++) bass += data[i];
+            bass = bass / 5;
+
+            // 2. Logic: Beat Detection
+            const sensitivity = document.getElementById('sensitivity').value * 2.5; // 0-250
+            const now = Date.now();
+            
+            // Check if buffer is ready (readyState === 4 means HAVE_ENOUGH_DATA)
+            const bufferReady = bufferVideo.readyState === 4;
+
+            if (tools.cut && bass > (300 - sensitivity) && (now - lastBeat > 500) && bufferReady) {
+                // *** THE FIX: SWAP VIDEOS ***
+                // 1. Play Buffer
+                bufferVideo.play();
+                // 2. Swap References
+                let temp = activeVideo;
+                activeVideo = bufferVideo;
+                bufferVideo = temp;
+                // 3. Pause Old Video & Random Seek
+                bufferVideo.pause();
+                bufferVideo.currentTime = Math.random() * (bufferVideo.duration - 2);
+                
+                lastBeat = now;
+                
+                // Trigger FX
+                if(tools.zoom) fxState.zoom = 1.4;
+                if(tools.color) fxState.color = 1.0;
+                if(tools.glitch) fxState.mirror = -1;
+            }
+
+            // 3. Drawing to Canvas
+            canvas.width = 1280; canvas.height = 720;
+            ctx.clearRect(0,0, 1280, 720);
+            ctx.save();
+
+            // Apply Zoom
+            fxState.zoom = 1 + (fxState.zoom - 1) * 0.9; // Decay
+            ctx.translate(640, 360);
+            ctx.scale(fxState.zoom, fxState.zoom);
+            ctx.translate(-640, -360);
+
+            // Apply Mirror/Glitch
+            if(fxState.mirror === -1) {
+                ctx.translate(1280, 0);
+                ctx.scale(-1, 1);
+                // Randomly flip back
+                if(Math.random() > 0.8) fxState.mirror = 1; 
+            }
+
+            // Draw Active Video
+            ctx.drawImage(activeVideo, 0, 0, 1280, 720);
+
+            // Apply Color Flash
+            if(tools.color && fxState.color > 0.01) {
+                ctx.globalCompositeOperation = 'overlay';
+                ctx.fillStyle = `rgba(99, 102, 241, ${fxState.color})`;
+                ctx.fillRect(0,0,1280,720);
+                fxState.color *= 0.8;
+            }
+
+            ctx.restore();
+
+            // Update Timer
+            let s = Math.floor(audioEl.currentTime % 60);
+            let m = Math.floor(audioEl.currentTime / 60);
+            document.getElementById('timer').innerText = `${m}:${s < 10 ? '0'+s : s}`;
+        }
+
+        window.downloadVideo = () => {
+            alert("To export specifically for GitHub Pages without a backend server, we recommend using a screen recorder like OBS while playing the edit in fullscreen. \n\n(Browser-based rendering requires MediaRecorder API which we can add if you need raw file download!)");
+        };
+
+        // Init Icons
+        lucide.createIcons();
+    </script>
+</body>
+</html>
